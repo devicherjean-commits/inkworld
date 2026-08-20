@@ -1,15 +1,14 @@
 /**
- * 云端 API 层（多端互通）。
- * 模式判定：部署在服务器（非 localhost）→ 自动云端模式（同源 /api）；
- * 本地开发（localhost）→ 本地模式（数据存浏览器）。
- * 可用 localStorage['inkworld:api'] 手动指定后端地址（如 'http://1.2.3.4:4000'）。
+ * 云端 API 层（可选）。
+ * 离线优先：默认本地模式（数据存浏览器），不依赖任何服务器。
+ * 只有显式设置 localStorage['inkworld:api'] 为后端地址（如 'https://example.com/api'）
+ * 时才进入云端模式。设为空字符串 '' 可强制回到本地模式。
  */
 export const API_BASE: string | null = (() => {
   try {
     const manual = localStorage.getItem('inkworld:api');
     if (manual !== null) return manual === '' ? null : manual.replace(/\/+$/, '');
-    const h = location.hostname;
-    return h === 'localhost' || h === '127.0.0.1' || h === '' ? null : '';
+    return null; // 离线优先：默认本地模式
   } catch {
     return null;
   }

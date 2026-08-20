@@ -13,9 +13,6 @@ node_modules
 dist
 dist-ssr
 
-# Data (user-generated, keep out of version control)
-server/data/
-
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

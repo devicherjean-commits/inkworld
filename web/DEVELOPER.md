@@ -8,10 +8,8 @@
 ## 0. 一分钟总览
 
 - **技术栈**：React 19 + TypeScript（strict）+ Vite 8 + Tiptap 3（富文本编辑器）+ Zustand 5（状态管理）
-- **应用类型**：纯前端 SPA，可选配一个 Node 数据后端（多端互通）
-- **两种运行模式**（关键概念，见 §2）：
-  - **本地模式**：数据存浏览器（localStorage + IndexedDB）——localhost 开发时自动启用
-  - **云端模式**：数据存服务器（`/api/*`）——域名/IP 访问时自动启用
+- **应用类型**：纯前端离线 SPA，数据存浏览器（localStorage + IndexedDB），无需服务器
+- **离线优先**：默认本地模式，不请求任何后端；可选云端模式需手动配置（见 §2）
 - **构建**：`pnpm build` → 产出 `dist/`
 - **类型检查**：`pnpm exec tsc -b --force`（严格模式，`verbatimModuleSyntax` 已开启）
 
@@ -32,33 +30,29 @@ src/
 ├── editor/             # Tiptap 相关：EditorPane(主编辑器) extensions(自定义扩展) SlashMenu(斜杠命令)
 ├── panels/             # 右侧面板：StylePanel GraphView(关系图) TimelineView(时间轴) SharePanel(分享导出)
 └── lib/                # 数据/能力层：
-    ├── api.ts          # ★ 云端 API（模式判定、token、fetch 封装、图片上传）
+    ├── api.ts          # 可选云端 API（离线优先，默认本地模式）
     ├── account.ts      # 本地账号（salt+SHA-256 哈希、注册登录）
-    ├── assets.ts       # 图片层（本地 IndexedDB / 云端 /uploads）
+    ├── assets.ts       # 图片层（IndexedDB）
     ├── exporter.ts     # 导出 HTML / PNG / JSON
-    └── render.ts       # Tiptap JSON → HTML（分享页/导出用）
-
-server/                 # 可选的数据后端（多端互通）
-├── server.js           # Express：注册/登录/数据读写/图片上传
-└── package.json        # 依赖 express + multer
+    └── render.ts       # Tiptap JSON → HTML（导出用）
 ```
 
 ---
 
-## 2. 两种模式是怎么判定的（先看这个，避免困惑）
+## 2. 模式是怎么判定的（先看这个，避免困惑）
 
 文件：`src/lib/api.ts`
 
 ```ts
-export const API_BASE = localStorage['inkworld:api']  // 手动指定后端，如 'http://ip:4000'
-  ?? (location.hostname 是 localhost ? null : '');     // 非 localhost → ''(同源 /api)
+export const API_BASE = localStorage['inkworld:api']  // 手动指定后端地址
+  ?? null;                                            // 离线优先：默认本地模式
 export const isCloud = API_BASE !== null;
 ```
 
-- **本地模式**（`isCloud === false`）：数据写 `localStorage['inkworld.db.v1.<accountId>']`，图片写 IndexedDB（库名 `inkworld-assets`）。
-- **云端模式**（`isCloud === true`）：所有读写走 `API_BASE + /api/*`，图片上传到 `/uploads`。
+- **默认（离线模式，`isCloud === false`）**：数据写 `localStorage['inkworld.db.v1.<accountId>']`，图片写 IndexedDB（库名 `inkworld-assets`）。不需要任何服务器。
+- **可选云端模式**（`isCloud === true`）：只有在控制台手动执行 `localStorage.setItem('inkworld:api','https://你的后端/api')` 后才启用，读写走 `API_BASE + /api/*`，图片上传到 `/uploads`。需自行提供后端。
 
-修 bug 前先确认你在改的是哪种模式下的行为；绝大多数逻辑两者共用，只有 `store.ts` 的 `schedulePersist`、账号 actions 和 `assets.ts` 的 `putAsset/removeAsset` 有分支。
+绝大多数逻辑两种模式共用，只有 `store.ts` 的 `schedulePersist`、账号 actions 和 `assets.ts` 的 `putAsset/removeAsset` 有分支。
 
 ---
 
@@ -129,7 +123,7 @@ export const isCloud = API_BASE !== null;
 | 页面样式 | `StylePanel.tsx` | 整篇默认样式 + 模板库 `PAGE_TEMPLATES`（types.ts） |
 | 关系网 | `GraphView.tsx` | 自绘 SVG（无第三方库）：拖拽/缩放/连线/编辑边 |
 | 时间轴 | `TimelineView.tsx` | 多线并行：车道、事件、分支（`addLine(boardId,name,evId)`） |
-| 分享导出 | `SharePanel.tsx` | 分享链接（本地模拟）+ 导出 HTML/PNG/JSON/打印 |
+| 分享导出 | `SharePanel.tsx` | 离线模式只显示本地导出（HTML/PNG/JSON/打印）；云端模式才有分享链接 |
 
 ---
 
@@ -145,7 +139,12 @@ export const isCloud = API_BASE !== null;
 
 ---
 
-## 8. 云后端（server/server.js）
+## 8. 可选云端模式（原后端已不在本仓库）
+
+本仓库为纯前端离线版，不包含后端。若需多端同步，请自行实现后端，前端通过
+`localStorage.setItem('inkworld:api', '<后端>/api')` 启用云端模式。
+
+前端约定的接口（见 `src/lib/api.ts`）：
 
 | 接口 | 说明 |
 |------|------|
@@ -157,9 +156,7 @@ export const isCloud = API_BASE !== null;
 | `DELETE /api/upload/:name` | 删除图片 |
 | `GET /api/health` | 健康检查 |
 
-- 鉴权：`Authorization: Bearer <token>`；token 存 `data/users.json`
-- 数据文件：`data/db/<userId>.json`（每账号一份整库）、`data/uploads/<userId>/`
-- 启动：`cd server && npm install && PORT=4000 node server.js`
+- 鉴权：`Authorization: Bearer <token>`
 
 ---
 
@@ -178,9 +175,9 @@ export const isCloud = API_BASE !== null;
 2. **React Hooks 顺序**：EditorPane 里 `useEditor` 首次渲染返回 null，**所有 hooks 必须放在 `if (!editor) return null` 之前**（否则 Rules of Hooks 崩溃、白屏）。
 3. **Tiptap v3**：`setImage({float})` 不可用，用自定义命令 `setFloatImage`；`StarterKit` 无 `highlight` 选项，用独立 `Highlight` 扩展。
 4. **图片 src 三态**：本地=`asset:<id>`、渲染时=objectURL、云端=`/uploads/...`。`hydrateDoc/dehydrateDoc` 只处理本地 asset，云端原样透传。
-5. **云端 401**：`api.ts` 检测到 401 会自动清 token/用户并回到登录页——同步失败先查后端 `curl /api/health`。
+5. **云端 401**：`api.ts` 检测到 401 会自动清 token/用户并回到登录页——仅云端模式生效。
 6. **数据迁移**：旧版无账号数据存在 `inkworld.db.v1`（OLD_STORAGE_KEY），`loadDB` 会自动迁移到游客桶。
-7. **分享链接是本地模拟**：`#/s/<id>` 只在同浏览器内可预览；云端模式未实现公网分享（已知限制）。
+7. **分享功能需云端模式**：离线模式下分享面板仅显示本地导出，生成分享链接需配置云端后端。
 8. **curl 在沙箱内可能卡**：调试 HTTP 用 `node -e "fetch(...)"` 更稳。
 
 ---
@@ -188,24 +185,15 @@ export const isCloud = API_BASE !== null;
 ## 11. 验证 & 部署命令速查
 
 ```bash
-# 本地开发（本地模式，无后端）
+# 本地开发（离线模式，无后端）
 cd inkworld && pnpm install && pnpm dev --port 5180
-
-# 本地联调云端模式（可选：另开终端起后端）
-cd server && npm install && PORT=4000 node server.js
-# 浏览器 F12 执行：localStorage.setItem('inkworld:api','http://localhost:4000') 后刷新
 
 # 类型检查（改动后必跑）
 pnpm exec tsc -b --force
 
 # 构建
 pnpm build
-
-# 后端 API 冒烟
-curl http://127.0.0.1:4000/api/health
 ```
-
-宝塔部署完整步骤见 `DEPLOY-FULL.md`。
 
 ---
 
@@ -226,6 +214,5 @@ curl http://127.0.0.1:4000/api/health
 | 示例/初始内容 | `seed.ts` |
 | 图标（SVG 集） | `components/Icon.tsx` 的 `PATHS`（加一行路径即可） |
 | 站点 favicon | `public/favicon.svg` |
-| 后端接口/存储 | `server/server.js` |
 | 同步/落盘逻辑 | `store.ts` 的 `schedulePersist` + `lib/api.ts` |
 | 图片存储 | `lib/assets.ts` |

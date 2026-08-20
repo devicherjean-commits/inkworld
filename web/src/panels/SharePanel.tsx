@@ -4,6 +4,7 @@ import { type Entry, type Folder, type ID } from '../types';
 import Icon from '../components/Icon';
 import { exportEntryHtml, exportEntryPng, exportGraphPng, exportTimelinePng, exportJson } from '../lib/exporter';
 import { resolveAsset } from '../lib/assets';
+import { isCloud } from '../lib/api';
 import { useEffect } from 'react';
 
 type ShareTarget = 'entry' | 'folder' | 'graph' | 'timeline';
@@ -89,47 +90,51 @@ export function SharePanel({
         </button>
       </div>
       <div className="rpanel-body">
-        <div className="field">
-          <div className="field-label">分享范围</div>
-          <div className="seg">
-            {opts.map((o) => (
-              <button key={o.key} className={active === o.key ? 'on' : ''} onClick={() => setTarget(o.key)} disabled={o.disabled}>
-                {o.label}
-              </button>
+        {isCloud && (
+          <>
+            <div className="field">
+              <div className="field-label">分享范围</div>
+              <div className="seg">
+                {opts.map((o) => (
+                  <button key={o.key} className={active === o.key ? 'on' : ''} onClick={() => setTarget(o.key)} disabled={o.disabled}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              <div className="hint" style={{ marginTop: 7 }}>
+                {activeOpt?.hint ?? '当前视图暂无可分享的内容'}
+              </div>
+            </div>
+
+            <button className="btn primary" style={{ width: '100%' }} onClick={doShare} disabled={!activeOpt || activeOpt.disabled}>
+              <Icon name="globe" size={14} /> 生成分享链接
+            </button>
+
+            <div className="divider" />
+
+            <div className="field-label" style={{ marginBottom: 9 }}>我的分享（{shares.filter((s) => !s.revoked).length} 个有效）</div>
+            {shares.length === 0 && <div className="hint">还没有分享过任何内容。分享行为完全由你主动触发，且随时可撤销。</div>}
+            {shares.map((sh) => (
+              <ShareCard
+                key={sh.id}
+                share={sh}
+                url={urlOf(sh.id)}
+                onRevoke={async () => {
+                  try { await revokeShare(sh.id); toast('已撤销'); }
+                  catch (e: unknown) { toast('撤销失败：' + ((e as Error)?.message || '')); }
+                }}
+                onDelete={async () => {
+                  try { await deleteShare(sh.id); toast('已删除'); }
+                  catch (e: unknown) { toast('删除失败：' + ((e as Error)?.message || '')); }
+                }}
+                onUpdate={(p) => updateShare(sh.id, p)}
+                toast={toast}
+              />
             ))}
-          </div>
-          <div className="hint" style={{ marginTop: 7 }}>
-            {activeOpt?.hint ?? '当前视图暂无可分享的内容'}
-          </div>
-        </div>
 
-        <button className="btn primary" style={{ width: '100%' }} onClick={doShare} disabled={!activeOpt || activeOpt.disabled}>
-          <Icon name="globe" size={14} /> 生成分享链接
-        </button>
-
-        <div className="divider" />
-
-        <div className="field-label" style={{ marginBottom: 9 }}>我的分享（{shares.filter((s) => !s.revoked).length} 个有效）</div>
-        {shares.length === 0 && <div className="hint">还没有分享过任何内容。分享行为完全由你主动触发，且随时可撤销。</div>}
-        {shares.map((sh) => (
-          <ShareCard
-            key={sh.id}
-            share={sh}
-            url={urlOf(sh.id)}
-            onRevoke={async () => {
-              try { await revokeShare(sh.id); toast('已撤销'); }
-              catch (e: unknown) { toast('撤销失败：' + ((e as Error)?.message || '')); }
-            }}
-            onDelete={async () => {
-              try { await deleteShare(sh.id); toast('已删除'); }
-              catch (e: unknown) { toast('删除失败：' + ((e as Error)?.message || '')); }
-            }}
-            onUpdate={(p) => updateShare(sh.id, p)}
-            toast={toast}
-          />
-        ))}
-
-        <div className="divider" />
+            <div className="divider" />
+          </>
+        )}
 
         <div className="field-label" style={{ marginBottom: 9 }}>本地导出</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
